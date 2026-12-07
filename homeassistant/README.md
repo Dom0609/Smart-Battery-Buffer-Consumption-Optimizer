@@ -17,7 +17,21 @@ Die Vorgängerversion `Marstek_Direct_Control_v1.1.yaml` ist weiter unten dokume
 | Drossel-Zweig | 40 W, wenn Regler > 40 W | 40 W, wenn Regler ≠ 40 W (einmalig) |
 | SOC-Hysterese | aus < 15 %, ein > 20 % | aus **< 11 %**, ein > 20 % |
 
-Zusätzliche Variable in v1.3: `pv_leistung_sensor` (PV-Leistung des zweiten Wechselrichters in W, z. B. Deye). Ohne Zweit-WR kann hier die PV-Eingangsleistung des Speichers eingetragen werden.
+### 🛠️ Anpassen (v1.3)
+
+Alle Entitäten stehen nur im Block `variables` ganz oben. Dort ändern genügt, der Rest der Automation nutzt nur diese Variablen. Einzige Ausnahme ist der Handschalter im Trigger (`input_boolean.marstek_hand_modus`), der muss zu `hand_id` passen.
+
+| Variable | Funktion |
+| :--- | :--- |
+| `regler_id` | Marstek-Output (`number...time_period_1_output_value`). |
+| `soc_sensor` | Ladestand des Speichers in %. |
+| `modus_select` | Lademodus-Auswahl des Marstek. |
+| `freigabe_id` | Helfer `marstek_entlade_freigabe`. |
+| `hand_id` | Helfer `marstek_hand_modus`. |
+| `netz_sensor` | Netzleistung am Übergabepunkt (z. B. Shelly Pro 3EM, Summe L1–L3, + = Bezug). |
+| `pv_leistung_sensor` | PV-Leistung des zweiten Wechselrichters in W (z. B. Deye). Ohne Zweit-WR die PV-Eingangsleistung des Speichers eintragen. |
+
+Der Scene-Sensor wird in v1.3 nicht mehr gebraucht.
 
 ---
 
