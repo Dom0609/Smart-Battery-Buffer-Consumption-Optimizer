@@ -1,4 +1,4 @@
-# 🔋 Smart Battery Buffer & Consumption Optimizer (v2.1)
+# 🔋 Smart Battery Buffer & Consumption Optimizer (v2.2)
 
 Dieses Repository bietet eine stabile Steuerung für **Marstek B2500 / Hame HMJ-2** Speichersysteme in Home Assistant. 
 
@@ -27,13 +27,14 @@ Ein dekalibriertes BMS war bei meinen Tests die Hauptursache für MPPT-Abschaltu
 * **v1.0.8** ➔ Erste MQTT-Direktsteuerung.
 * **v2.0** ➔ Versuch der Zähler-Emulation via AstraMeter.
 * **v2.1** ➔ **"The Precision Update"**: Rückkehr zur Direktsteuerung nach erfolgreichem BMS-Fix. Höchste Stabilität durch Software-Dämpfung.
+* **v2.2** ➔ **Automation v1.3** (aktuell im Einsatz): 15-s-Takt, asymmetrische Dämpfung (hoch schnell, runter langsam), Anti-Windup gegen den 40↔800-W-Sägezahn, Netzziel über PV-Leistung statt über den unzuverlässigen Scene-Sensor.
 
 ---
 
-## 💡 WARUM v2.1 (v1.1 AUTOMATION)?
-* 🎯 **Gezielte Dämpfung:** Ein P-Regler (Faktor 0.7) verhindert das Aufschwingen des Systems.
-* 💤 **80W Deadzone:** Hält das System bei kleinen Schwankungen ruhig und schont die Hardware.
-* ⚡ **Anti-Shutdown Logik:** Bei hohem SOC wird die Regelung stabilisiert, um MPPT-Tracker aktiv zu halten.
+## 💡 WARUM v2.2 (v1.3 AUTOMATION)?
+* 🎯 **Asymmetrische Dämpfung:** Hochregeln mit Kp 0.7 (max +200 W/Schritt) gegen Netzbezug, Runterregeln mit Kp 0.5 (max -100 W/Schritt). Kein Aufschwingen mehr.
+* ⏱️ **Anti-Windup:** Neuer Sollwert erst 20 s nach der letzten Änderung, weil der Marstek Sollwerte träge umsetzt.
+* 💤 **85W Deadzone:** Hält das System bei kleinen Schwankungen ruhig und schont die Hardware.
 * 🔋 **Flexibilität:** Funktioniert im Verbund mit anderen WR oder als alleinige Haussteuerung.
 
 ---
@@ -58,7 +59,7 @@ Das System läuft bei mir jetzt hervorragend, aber jedes Hausnetz und jedes Setu
 ## 🛠️ INSTALLATION & SETUP
 1. **MQTT:** Local MQTT via Marstek-Support freischalten lassen.
 2. **Bridge:** [hm2mqtt](https://github.com/tomquist/hm2mqtt) Add-on installieren.
-3. **Automation:** Die Datei `/homeassistant/Marstek_Direct_Control_v1.1.yaml` importieren und Entitäten anpassen.
+3. **Automation:** Die Datei `/homeassistant/Marstek_Direct_Control_v1.3.yaml` importieren und Entitäten anpassen (v1.1 bleibt als Referenz im Ordner).
 4. **Doku:** Beachte die spezifische [YAML-Dokumentation im Unterordner](/homeassistant/).
 
 ---
@@ -66,5 +67,5 @@ Das System läuft bei mir jetzt hervorragend, aber jedes Hausnetz und jedes Setu
 ## ❤️ CREDITS
 Ein riesiges Dankeschön geht an **tomquist** für die herausragende Arbeit an `hm2mqtt` und `AstraMeter`. Dieses Projekt baut auf seinem Fundament auf.
 
-**📅 Stand:** 27. April 2026  
+**📅 Stand:** 7. Dezember 2026  
 **👨‍💻 Entwickler:** Dom0609

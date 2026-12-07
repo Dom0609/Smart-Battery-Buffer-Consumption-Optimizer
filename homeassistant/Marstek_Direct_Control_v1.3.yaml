@@ -1,0 +1,122 @@
+#################################################################################
+# Smart Battery Buffer & Consumption Optimizer - Automation v1.3
+# Autor: Dom0609 | Stand: 7. Dezember 2026 (läuft so seit 02.07.2026)
+#
+# Änderungen gegenüber v1.1:
+#  - Intervall 15 s statt 3 s (Marstek setzt Sollwerte träge um, 3 s erzeugte Pendeln)
+#  - Asymmetrische Dämpfung: hoch schnell (Kp 0.7, max +200 W/Schritt, gegen Netzbezug),
+#    runter langsam (Kp 0.5, max -100 W/Schritt)
+#  - Anti-Windup: neuer Sollwert frühestens 20 s nach der letzten Änderung
+#    (verhindert den 40↔800-W-Sägezahn, verträgt Surplus-Feed-in-Durchleitung)
+#  - Netzziel über PV-Leistung statt über den Scene-Sensor des Geräts (unzuverlässig):
+#    -100 W tagsüber, +40 W wenn PV < 200 W
+#  - Deadzone 85 W, nur schreiben wenn sich der gerundete Wert ändert
+#  - Drossel-Zweig (Handmodus / Freigabe aus) setzt einmalig 40 W statt dauernd zu schreiben
+#  - SoC-Hysterese der Entladefreigabe: aus < 11 %, ein > 20 %
+#################################################################################
+
+alias: "Marstek v1.3 - 800W Setup"
+description: >-
+  Regelt alle 15 s asymmetrisch gedämpft auf ein Netzziel von -100 W (Tag) bzw.
+  +40 W (PV < 200 W). Stellbereich 40-800 W. Modus fest auf
+  'Simultaneous Charging/Discharging'.
+
+triggers:
+  - trigger: time_pattern
+    seconds: /15
+  - trigger: state
+    entity_id: input_boolean.marstek_hand_modus # <--- DEIN HANDSCHALTER
+
+actions:
+  - variables:
+      # ==========================================
+      #   START: USER-KONFIGURATION (ANPASSEN!)
+      # ==========================================
+      regler_id: number.hame_energy_hma_1_18cedf9836c6_time_period_1_output_value # DEIN OUTPUT-REGLER
+      soc_sensor: sensor.hame_energy_hma_1_18cedf9836c6_host_battery_soc          # DEIN SOC-SENSOR
+      modus_select: select.hame_energy_hma_1_18cedf9836c6_charging_mode           # DEIN MODUS-WÄHLER
+      freigabe_id: input_boolean.marstek_entlade_freigabe                         # DEIN FREIGABE-SCHALTER
+      hand_id: input_boolean.marstek_hand_modus                                   # DEIN HANDSCHALTER
+      netz_sensor: sensor.netz_gesamtbezug        # NETZLEISTUNG (z. B. Shelly Pro 3EM, + = Bezug)
+      pv_leistung_sensor: sensor.pv_1_einspeissung # PV-LEISTUNG für Tag/Nacht-Ziel (z. B. Shelly am Zweit-WR)
+      # ==========================================
+      #   ENDE: USER-KONFIGURATION
+      # ==========================================
+
+      soc: "{{ states(soc_sensor) | float(0) }}"
+      pv_leistung: "{{ states(pv_leistung_sensor) | float(0) }}"
+      target_mode: "Simultaneous Charging/Discharging"
+      neue_freigabe: >-
+        {%- if soc < 11 -%} off
+        {%- elif soc > 20 -%} on
+        {%- else -%} {{ states(freigabe_id) if states(freigabe_id) in ['on', 'off'] else 'off' }}
+        {%- endif -%}
+
+  # Schritt 1: Modus-Check
+  - if:
+      - condition: template
+        value_template: "{{ states(modus_select) != target_mode }}"
+    then:
+      - action: select.select_option
+        target:
+          entity_id: "{{ modus_select }}"
+        data:
+          option: "{{ target_mode }}"
+
+  # Schritt 2: SoC-Freigabe (Hysterese 11/20 %)
+  - if:
+      - condition: template
+        value_template: "{{ states(freigabe_id) != neue_freigabe }}"
+    then:
+      - action: "input_boolean.turn_{{ neue_freigabe }}"
+        target:
+          entity_id: "{{ freigabe_id }}"
+
+  # Schritt 3: Regelung
+  - choose:
+      # Drosseln: Handmodus an oder keine Freigabe → einmalig 40 W
+      - conditions:
+          - condition: template
+            value_template: "{{ is_state(hand_id, 'on') or is_state(freigabe_id, 'off') }}"
+        sequence:
+          - if:
+              - condition: template
+                value_template: "{{ states(regler_id) | float(40) != 40 }}"
+            then:
+              - action: number.set_value
+                target:
+                  entity_id: "{{ regler_id }}"
+                data:
+                  value: 40
+
+      # Regeln
+      - conditions:
+          - condition: template
+            value_template: "{{ is_state(hand_id, 'off') and is_state(freigabe_id, 'on') }}"
+        sequence:
+          - variables:
+              netz: "{{ states(netz_sensor) | float(0) }}"
+              aktuell: "{{ states(regler_id) | float(40) }}"
+              ziel_wert: "{{ 40 if pv_leistung < 200 else -100 }}"
+              fehler: "{{ netz - ziel_wert }}"
+              deadzone: 85
+              step: >-
+                {% if fehler < -deadzone %}{{ [(fehler * 0.5) | round(0), -100] | max }}
+                {% elif fehler > deadzone %}{{ [(fehler * 0.7) | round(0), 200] | min }}
+                {% else %}0{% endif %}
+              sollwert_umgesetzt: >-
+                {{ states[regler_id] is not none and
+                   (now() - states[regler_id].last_changed).total_seconds() > 20 }}
+              final_soll: "{{ (aktuell + step) | float }}"
+              final_geclamped: "{{ [[((final_soll / 10) | round(0) * 10), 40] | max, 800] | min }}"
+          - if:
+              - condition: template
+                value_template: "{{ step | abs > 0 and sollwert_umgesetzt and final_geclamped != aktuell }}"
+            then:
+              - action: number.set_value
+                target:
+                  entity_id: "{{ regler_id }}"
+                data:
+                  value: "{{ final_geclamped }}"
+
+mode: restart

@@ -1,64 +1,63 @@
-# 📑 YAML-Dokumentation: Marstek_Direct_Control_v1.1
+# 📑 YAML-Dokumentation: Marstek_Direct_Control_v1.3
 
-Diese Automation ist das Herzstück der v2.1-Steuerung. Sie nutzt einen gedämpften Regelalgorithmus, um Netzbezug und PV-Einspeisung in Einklang zu bringen.
+Diese Automation ist das Herzstück der v2.2-Steuerung und läuft bei mir so seit Juli 2026. Sie regelt den Marstek-Ausgang gedämpft auf ein Netzziel, damit Netzbezug und PV-Einspeisung zusammenpassen.
+Die Vorgängerversion `Marstek_Direct_Control_v1.1.yaml` liegt weiter im Ordner.
 
 ---
 
 ## 🔧 Benötigte Helfer (Voraussetzung)
 
-Bevor die Automation importiert wird, müssen folgende **Helfer** in Home Assistant angelegt werden (*Einstellungen -> Geräte & Dienste -> Helfer -> Helfer erstellen -> Schalter*):
+*Einstellungen → Geräte & Dienste → Helfer → Helfer erstellen → Schalter*:
 
 | Entität | Name | Funktion |
 | :--- | :--- | :--- |
-| `input_boolean.marstek_hand_modus` | Marstek Hand-Modus | **AN:** Pausiert die Automatik (für Wartung/Handbetrieb). |
-| `input_boolean.marstek_entlade_freigabe` | Marstek Entladefreigabe | Wird von der Logik via SOC gesteuert (Hysterese). |
+| `input_boolean.marstek_hand_modus` | Marstek Hand-Modus | **AN:** Pausiert die Automatik, Ausgang wird einmalig auf 40 W gesetzt. |
+| `input_boolean.marstek_entlade_freigabe` | Marstek Entladefreigabe | Wird von der Logik über den SoC gesteuert (Hysterese). |
 
 ---
 
 ## 🛠️ Konfigurations-Bereich (User-Variables)
 
-In der YAML-Datei müssen im Block `variables` die folgenden Entitäten an dein System angepasst werden:
-
 | Variable | Funktion |
 | :--- | :--- |
-| `regler_id` | Die Entität für den Marstek-Output (`number...output_value`). |
-| `soc_sensor` | Der aktuelle Ladestand des Speichers in %. |
-| `scene_sensor` | Erkennt Tageszeit/Lichtstatus (für Zielwert-Offset). |
-| `netz_sensor` | Die Datenquelle deines Stromzählers (z.B. Shelly 3EM). |
-| `freigabe_id` | Verweist auf den oben erstellten Helfer `marstek_entlade_freigabe`. |
+| `regler_id` | Marstek-Output (`number...time_period_1_output_value`). |
+| `soc_sensor` | Ladestand des Speichers in %. |
+| `modus_select` | Lademodus-Auswahl des Marstek. |
+| `freigabe_id` / `hand_id` | Die beiden Helfer von oben. |
+| `netz_sensor` | Netzleistung am Übergabepunkt (z. B. Shelly Pro 3EM), positiv = Bezug. |
+| `pv_leistung_sensor` | PV-Leistung, an der Tag/Nacht erkannt wird (bei mir der Shelly am Deye). |
 
 ---
 
-## 🧠 Funktionsweise der v1.1 Logik
+## 🧠 Funktionsweise der v1.3 Logik
 
-### 1. P-Regelung mit Dämpfungsfaktor (0.7)
-Statt den Speicher sofort auf den vollen Korrekturwert zu zwingen, rechnet die Automation:
-`raw_step = Fehler * 0.7`
-* **Vorteil:** Das System nähert sich dem Zielwert sanft an. Dies verhindert das gefürchtete "Überschießen" und Pendeln der Regelung bei schnellen Lastwechseln (z.B. wenn der Wasserkocher ausschaltet).
+### 1. Asymmetrische P-Regelung
+* **Hoch (Netzbezug):** `Schritt = Fehler × 0.7`, maximal **+200 W** pro Schritt. Bezug wird schnell abgebaut.
+* **Runter (Einspeisung):** `Schritt = Fehler × 0.5`, maximal **-100 W** pro Schritt. Kurze Lastspitzen (Wasserkocher aus) ziehen den Speicher nicht sofort nach unten.
 
-### 2. Die 80W Deadzone (Totzone)
-Um die Hardware und das WLAN-Modul des Marstek zu schonen, greift die Regelung erst ein, wenn die Abweichung vom Zielwert mehr als **80 Watt** beträgt. 
-* **Ergebnis:** Kleine Schwankungen werden ignoriert, was für eine extrem ruhige Kurve im Dashboard sorgt.
+### 2. Anti-Windup (20 s)
+Der Marstek setzt neue Sollwerte mit Verzögerung um. Die Automation schreibt deshalb frühestens **20 s nach der letzten Sollwertänderung** erneut und nur, wenn sich der gerundete Wert wirklich ändert. Das beseitigt den 40↔800-W-Sägezahn der Vorgänger.
 
-### 3. Dynamische Korrektur-Limits
-Die Automation passt ihre Korrekturgeschwindigkeit automatisch an die Last an:
-* **Grob-Modus:** Bei Fehlern > 200W darf der Marstek mit bis zu **200W pro Schritt** regeln.
-* **Fein-Modus:** Bei kleinen Abweichungen korrigiert er in vorsichtigen **40W-Schritten**.
+### 3. Deadzone 85 W
+Abweichungen unter **85 W** werden ignoriert.
 
-### 4. Strategische Offsets (Hybrid-Optimierung)
-* **Tag-Modus (-100W):** Zielwert ist eine leichte Einspeisung. Dies schafft "Platz" für parallel arbeitende Wechselrichter (z.B. **Deye**), damit deren Energie priorisiert genutzt wird.
-* **Nacht-Modus (40W):** Ein minimaler Netzbezug wird toleriert, um unnötige Zyklen bei Kleinstverbrauchern zu vermeiden.
+### 4. Netzziel über PV-Leistung
+Der Scene-Sensor des Geräts (Day/Night) hat sich als unzuverlässig erwiesen. Stattdessen:
+* **PV ≥ 200 W:** Ziel **-100 W** (leichte Einspeisung, Platz für den parallelen Deye).
+* **PV < 200 W:** Ziel **+40 W** (minimaler Bezug, keine unnötigen Zyklen).
+
+### 5. Stellbereich
+40 bis 800 W, gerundet auf 10 W.
 
 ---
 
 ## ⏱️ Zeitsteuerung & Intervall
-Die Automation triggert fest alle **3 Sekunden**. In Kombination mit dem Dämpfungsfaktor ergibt das eine Reaktionszeit, die schnell genug für den Alltag ist, aber träge genug, um die Hardware und den MQTT-Bus nicht zu überlasten.
+Trigger alle **15 Sekunden** (v1.1: 3 s). Zusammen mit Anti-Windup und Dämpfung reicht das für den Alltag und entlastet MQTT und Gerät.
 
-## ⚠️ Sicherheit: SOC-Hysterese
-Die Entladefreigabe schützt den Akku vor schnellen Ein-/Ausschaltzyklen an der Kapazitätsgrenze:
-* **Stopp:** Wenn SOC < 15% (Schutz vor Tiefentladung).
-* **Start:** Erst wieder ab SOC > 20% (Hysterese-Puffer).
+## ⚠️ Sicherheit: SoC-Hysterese
+* **Stopp:** SoC < 11 %
+* **Start:** erst wieder ab SoC > 20 %
 
 ---
 
-**Hinweis:** Diese Automation wurde für die Firmware-Stände von April 2026 optimiert und setzt ein via Hardware-Reset kalibriertes BMS voraus.
+**Hinweis:** Optimiert für die Firmware-Stände 2026 und ein per Hardware-Reset kalibriertes BMS (siehe Haupt-README).
