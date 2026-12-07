@@ -1,6 +1,43 @@
-# 📑 YAML-Dokumentation: Marstek_Direct_Control_v1.1
+# 📑 YAML-Dokumentation: Marstek_Direct_Control_v1.3
 
-Diese Automation ist das Herzstück der v2.1-Steuerung. Sie nutzt einen gedämpften Regelalgorithmus, um Netzbezug und PV-Einspeisung in Einklang zu bringen.
+Aktuelle Version: **`Marstek_Direct_Control_v1.3.yaml`** (Alias „Marstek v1.3 - 800W Setup“, Stand 02.07.2026, läuft so im Produktivsystem).
+Die Vorgängerversion `Marstek_Direct_Control_v1.1.yaml` ist weiter unten dokumentiert.
+
+## 🔄 Was ist neu in v1.3 (gegenüber v1.1)?
+
+| Punkt | v1.1 | v1.3 |
+| :--- | :--- | :--- |
+| Trigger | alle 3 s | alle **15 s** |
+| Dämpfung | symmetrisch Kp 0.7 | **asymmetrisch**: hoch Kp 0.7 (max +200 W), runter Kp 0.5 (max −100 W) |
+| Schrittlimit | 200 W grob / 40 W fein | +200 W / −100 W |
+| Totzone | 80 W | **85 W** |
+| Zielwert | Scene-Sensor (Night/Dusk → +40 W, sonst −100 W) | **PV-Leistung Zweit-WR** (`pv_leistung_sensor`): < 200 W → +40 W, sonst −100 W |
+| Anti-Windup | – | neuer Sollwert frühestens **20 s** nach letzter Änderung (`last_changed`) |
+| Schreiben | bei jedem Schritt | nur wenn sich der geclampte Wert ändert |
+| Drossel-Zweig | 40 W, wenn Regler > 40 W | 40 W, wenn Regler ≠ 40 W (einmalig) |
+| SOC-Hysterese | aus < 15 %, ein > 20 % | aus **< 11 %**, ein > 20 % |
+
+### 🛠️ Anpassen (v1.3)
+
+Alle Entitäten stehen nur im Block `variables` ganz oben. Dort ändern genügt, der Rest der Automation nutzt nur diese Variablen. Einzige Ausnahme ist der Handschalter im Trigger (`input_boolean.marstek_hand_modus`), der muss zu `hand_id` passen.
+
+| Variable | Funktion |
+| :--- | :--- |
+| `regler_id` | Marstek-Output (`number...time_period_1_output_value`). |
+| `soc_sensor` | Ladestand des Speichers in %. |
+| `modus_select` | Lademodus-Auswahl des Marstek. |
+| `freigabe_id` | Helfer `marstek_entlade_freigabe`. |
+| `hand_id` | Helfer `marstek_hand_modus`. |
+| `netz_sensor` | Netzleistung am Übergabepunkt (z. B. Shelly Pro 3EM, Summe L1–L3, + = Bezug). |
+| `pv_leistung_sensor` | PV-Leistung des zweiten Wechselrichters in W (z. B. Deye). Ohne Zweit-WR die PV-Eingangsleistung des Speichers eintragen. |
+
+Der Scene-Sensor wird in v1.3 nicht mehr gebraucht.
+
+---
+
+# Vorgänger: Marstek_Direct_Control_v1.1
+
+Diese Automation war das Herzstück der v2.1-Steuerung (die Helfer gelten unverändert auch für v1.3). Sie nutzt einen gedämpften Regelalgorithmus, um Netzbezug und PV-Einspeisung in Einklang zu bringen.
 
 ---
 

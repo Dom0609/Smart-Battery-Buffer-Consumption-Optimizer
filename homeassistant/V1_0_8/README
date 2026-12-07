@@ -1,6 +1,8 @@
 # Dokumentation: Automation v1.0.8 (Dynamic Turbo)
 
-Diese Version ist die aktuelle Empfehlung für alle Marstek B2500 / HAME HMJ-2 Systeme, die über MQTT gesteuert werden. Sie wurde speziell entwickelt, um Hardware-Instabilitäten bei schwankendem WLAN-Empfang zu eliminieren.
+> ⚠️ **Veraltet:** Diese Version ist nicht mehr die Empfehlung. Aktuell ist die Automation v1.3 (`/homeassistant/Marstek_Direct_Control_v1.3.yaml`).
+
+Diese Version war die Empfehlung (Stand April 2026) für alle Marstek B2500 / HAME HMJ-2 Systeme, die über MQTT gesteuert werden. Sie wurde speziell entwickelt, um Hardware-Instabilitäten bei schwankendem WLAN-Empfang zu eliminieren.
 
 ## 🛠️ Voraussetzungen (Helfer)
 Damit die Logik funktioniert, müssen vorab folgende Helfer in Home Assistant angelegt werden (Einstellungen -> Geräte & Dienste -> Helfer):
